@@ -28,21 +28,20 @@ import Control.Monad.State.Strict (StateT, execStateT, gets, modify)
 import Data.ByteString (ByteString)
 import Data.Data (Data)
 import Data.List.NonEmpty (NonEmpty (..))
-import qualified Data.List.NonEmpty as NE
+import Data.List.NonEmpty qualified as NE
 import Data.Maybe (isJust)
 import Data.Set (Set)
-import qualified Data.Set as E
+import Data.Set qualified as E
 import Data.Text (Text)
-import qualified Data.Text as T
-import qualified Data.Text.Encoding as T
-import Data.Typeable (Typeable)
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as T
 import Data.Word (Word8)
 import GHC.Generics
 import Numeric.Natural
 import Text.CueSheet.Types
 import Text.Megaparsec
 import Text.Megaparsec.Byte
-import qualified Text.Megaparsec.Byte.Lexer as L
+import Text.Megaparsec.Byte.Lexer qualified as L
 
 ----------------------------------------------------------------------------
 -- Types
@@ -50,7 +49,7 @@ import qualified Text.Megaparsec.Byte.Lexer as L
 -- | Extended error component with support for storing number of track
 -- declaration in which a parsing error has occurred.
 data Eec = Eec (Maybe Natural) CueParserFailure
-  deriving (Show, Eq, Ord, Data, Typeable, Generic)
+  deriving (Show, Eq, Ord, Data, Generic)
 
 instance ShowErrorComponent Eec where
   showErrorComponent (Eec mtrack failure') =
@@ -77,7 +76,7 @@ data CueParserFailure
     CueParserInvalidFrames Natural
   | -- | We spotted a track index out of order
     CueParserTrackIndexOutOfOrder
-  deriving (Show, Eq, Ord, Data, Typeable, Generic)
+  deriving (Show, Eq, Ord, Data, Generic)
 
 instance ShowErrorComponent CueParserFailure where
   showErrorComponent = \case
