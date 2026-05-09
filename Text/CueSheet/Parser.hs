@@ -290,6 +290,7 @@ pFile = do
             Motorola <$ symbol "MOTOROLA",
             Aiff <$ symbol "AIFF",
             Wave <$ symbol "WAVE",
+            Wave <$ symbol "FLAC",
             MP3 <$ symbol "MP3"
           ]
   filetype <- pFiletype <* eol <* scn
@@ -327,7 +328,8 @@ pTrack = do
             CueTrackMode2_2336 <$ symbol "MODE2/2336",
             CueTrackMode2_2352 <$ symbol "MODE2/2352",
             CueTrackCdi2336 <$ symbol "CDI/2336",
-            CueTrackCdi2352 <$ symbol "CDI/2352"
+            CueTrackCdi2352 <$ symbol "CDI/2352",
+            CueTrackMode2_2352 <$ unknownTrackType
           ]
   trackType <- pTrackType <* eol <* scn
   let newTrack = dummyTrack {cueTrackType = trackType}
@@ -588,6 +590,12 @@ stringLit =
 -- | Parse a 'Natural'.
 naturalLit :: Parser Natural
 naturalLit = L.decimal
+
+-- | Parse an unsupported track type as a non-audio data track.
+unknownTrackType :: Parser ByteString
+unknownTrackType = lexeme $ takeWhile1P (Just "track type") f
+  where
+    f x = x /= 10 && x /= 9 && x /= 13 && x /= 32
 
 -- | Case-insensitive symbol parser.
 symbol :: ByteString -> Parser ByteString

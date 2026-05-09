@@ -55,6 +55,14 @@ spec =
       bs <- B.readFile "cue-sheet-samples/parser-normal.cue"
       sheet <- normalCueSheet
       parseCueSheet "" bs `shouldParse` sheet
+    it "parses non-standard FLAC file type as WAVE" $ do
+      let bs = "FILE \"CDImage.flac\" FLAC\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n"
+      sheet <- singleTrackSheet "CDImage.flac" Wave CueTrackAudio
+      parseCueSheet "" bs `shouldParse` sheet
+    it "parses unknown track types as non-audio data tracks" $ do
+      let bs = "FILE \"CDImage.flac\" FLAC\n  TRACK 01 MODEx/2xxx\n    INDEX 01 00:00:00\n"
+      sheet <- singleTrackSheet "CDImage.flac" Wave CueTrackMode2_2352
+      parseCueSheet "" bs `shouldParse` sheet
     it "rejects invalid catalog number" $ do
       bs <- B.readFile "cue-sheet-samples/parser-invalid-catalog.cue"
       parseCueSheet "" bs
@@ -479,6 +487,44 @@ normalCueSheet = do
                             cueTrackPregap = Nothing,
                             cueTrackPregapIndex = Nothing,
                             cueTrackIndices = NE.fromList [CueTime 191625],
+                            cueTrackPostgap = Nothing
+                          }
+                      ]
+                }
+            ]
+      }
+
+singleTrackSheet :: (MonadThrow m) => FilePath -> CueFileType -> CueTrackType -> m CueSheet
+singleTrackSheet fileName fileType trackType =
+  return
+    CueSheet
+      { cueCatalog = Nothing,
+        cueCdTextFile = Nothing,
+        cuePerformer = Nothing,
+        cueTitle = Nothing,
+        cueSongwriter = Nothing,
+        cueFirstTrackNumber = 1,
+        cueRem = [],
+        cueFiles =
+          NE.fromList
+            [ CueFile
+                { cueFileName = fileName,
+                  cueFileType = fileType,
+                  cueFileTracks =
+                    NE.fromList
+                      [ CueTrack
+                          { cueTrackDigitalCopyPermitted = False,
+                            cueTrackFourChannelAudio = False,
+                            cueTrackPreemphasisEnabled = False,
+                            cueTrackSerialCopyManagement = False,
+                            cueTrackType = trackType,
+                            cueTrackIsrc = Nothing,
+                            cueTrackTitle = Nothing,
+                            cueTrackPerformer = Nothing,
+                            cueTrackSongwriter = Nothing,
+                            cueTrackPregap = Nothing,
+                            cueTrackPregapIndex = Nothing,
+                            cueTrackIndices = NE.fromList [CueTime 0],
                             cueTrackPostgap = Nothing
                           }
                       ]
