@@ -8,9 +8,10 @@ import Data.ByteString qualified as B
 import Data.List.NonEmpty qualified as NE
 import Test.Hspec
 import Test.Hspec.Megaparsec
+import Text.Megaparsec
+
 import Text.CueSheet.Parser
 import Text.CueSheet.Types
-import Text.Megaparsec
 
 spec :: Spec
 spec =
@@ -289,7 +290,7 @@ spec =
       parseCueSheet "" bs
         `shouldFailWith` err 199 (utok 80 <> es <> eeof)
 
-testSheet :: (MonadThrow m) => m CueSheet
+testSheet :: MonadThrow m => m CueSheet
 testSheet = do
   performer <- mkCueText "Faithless"
   title <- mkCueText "Live in Berlin"
@@ -334,7 +335,7 @@ testSheet = do
             ]
       }
 
-normalCueSheet :: (MonadThrow m) => m CueSheet
+normalCueSheet :: MonadThrow m => m CueSheet
 normalCueSheet = do
   performer <- mkCueText "Faithless"
   catalog <- mkMcn "1112223334445"

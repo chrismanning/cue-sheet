@@ -14,7 +14,7 @@
 -- Stability   :  experimental
 -- Portability :  portable
 --
--- The modules contains a CUE sheet parser. You probably want to import
+-- The module contains a CUE sheet parser. You probably want to import
 -- "Text.CueSheet" instead.
 module Text.CueSheet.Parser
   ( parseCueSheet,
@@ -38,16 +38,17 @@ import Data.Text.Encoding qualified as T
 import Data.Word (Word8)
 import GHC.Generics
 import Numeric.Natural
-import Text.CueSheet.Types
 import Text.Megaparsec
 import Text.Megaparsec.Byte
 import Text.Megaparsec.Byte.Lexer qualified as L
 
+import Text.CueSheet.Types
+
 ----------------------------------------------------------------------------
 -- Types
 
--- | Extended error component with support for storing number of track
--- declaration in which a parsing error has occurred.
+-- | Extended error component with support for storing the number of the
+-- track declaration in which a parsing error has occurred.
 data Eec = Eec (Maybe Natural) CueParserFailure
   deriving (Show, Eq, Ord, Data, Generic)
 
@@ -99,7 +100,7 @@ instance ShowErrorComponent CueParserFailure where
     CueParserTrackIndexOutOfOrder ->
       "this index appears out of order"
 
--- | Type of parser we use here, it's not public.
+-- | The type of parser we use here; it's not public.
 type Parser a = StateT Context (Parsec Eec ByteString) a
 
 -- | Context of parsing. This is passed around in 'StateT'. We need all of
@@ -125,11 +126,11 @@ data Context = Context
     contextIndexCount :: !Natural
   }
 
--- | Parse a CUE sheet from a lazy 'BL.ByteString'.
+-- | Parse a CUE sheet from a strict 'ByteString'.
 parseCueSheet ::
   -- | File name to include in error messages
   String ->
-  -- | CUE sheet to parse as a lazy 'BL.ByteString'
+  -- | CUE sheet to parse as a strict 'ByteString'
   ByteString ->
   -- | 'ParseError' or result
   Either (ParseErrorBundle ByteString Eec) CueSheet
@@ -195,7 +196,7 @@ pCatalog = do
   modify $ \x ->
     x
       { contextCueSheet =
-          (contextCueSheet x) {cueCatalog = Just mcn}
+          (contextCueSheet x){cueCatalog = Just mcn}
       }
 
 pCdTextFile :: Parser ()
@@ -222,7 +223,7 @@ pPerformer = do
   modify $ \x ->
     x
       { contextCueSheet =
-          (contextCueSheet x) {cuePerformer = Just performer}
+          (contextCueSheet x){cuePerformer = Just performer}
       }
 
 pTitle :: Parser ()
@@ -237,7 +238,7 @@ pTitle = do
   modify $ \x ->
     x
       { contextCueSheet =
-          (contextCueSheet x) {cueTitle = Just title}
+          (contextCueSheet x){cueTitle = Just title}
       }
 
 pSongwriter :: Parser ()
@@ -252,7 +253,7 @@ pSongwriter = do
   modify $ \x ->
     x
       { contextCueSheet =
-          (contextCueSheet x) {cueSongwriter = Just songwriter}
+          (contextCueSheet x){cueSongwriter = Just songwriter}
       }
 
 pRem :: Parser ()
@@ -332,7 +333,7 @@ pTrack = do
             CueTrackMode2_2352 <$ unknownTrackType
           ]
   trackType <- pTrackType <* eol <* scn
-  let newTrack = dummyTrack {cueTrackType = trackType}
+  let newTrack = dummyTrack{cueTrackType = trackType}
   modify $ \x ->
     x
       { contextTracks = newTrack : contextTracks x,
@@ -340,7 +341,7 @@ pTrack = do
         contextCueSheet =
           let old = contextCueSheet x
            in if firstTrack
-                then old {cueFirstTrackNumber = n}
+                then old{cueFirstTrackNumber = n}
                 else old
       }
   inTrack n $ do
@@ -349,7 +350,7 @@ pTrack = do
     modify $ \x ->
       x
         { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-            t {cueTrackPregapIndex = index0}
+            t{cueTrackPregapIndex = index0}
         }
     modify $ \x ->
       x
@@ -368,7 +369,7 @@ pTrack = do
     modify $ \x ->
       x
         { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-            t {cueTrackIndices = (NE.fromList . reverse . contextIndices) x}
+            t{cueTrackIndices = (NE.fromList . reverse . contextIndices) x}
         }
     void (optional pPostgap)
 
@@ -406,10 +407,10 @@ pFlag = do
     x
       { contextTracks = changingFirstOf (contextTracks x) $ \t ->
           case flag of
-            DCP -> t {cueTrackDigitalCopyPermitted = True}
-            FourCH -> t {cueTrackFourChannelAudio = True}
-            PRE -> t {cueTrackPreemphasisEnabled = True}
-            SCMS -> t {cueTrackSerialCopyManagement = True}
+            DCP -> t{cueTrackDigitalCopyPermitted = True}
+            FourCH -> t{cueTrackFourChannelAudio = True}
+            PRE -> t{cueTrackPreemphasisEnabled = True}
+            SCMS -> t{cueTrackSerialCopyManagement = True}
       }
 
 pIsrc :: Parser ()
@@ -424,7 +425,7 @@ pIsrc = do
   modify $ \x ->
     x
       { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-          t {cueTrackIsrc = Just isrc}
+          t{cueTrackIsrc = Just isrc}
       }
 
 pTrackPerformer :: Parser ()
@@ -439,7 +440,7 @@ pTrackPerformer = do
   modify $ \x ->
     x
       { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-          t {cueTrackPerformer = Just performer}
+          t{cueTrackPerformer = Just performer}
       }
 
 pTrackTitle :: Parser ()
@@ -454,7 +455,7 @@ pTrackTitle = do
   modify $ \x ->
     x
       { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-          t {cueTrackTitle = Just title}
+          t{cueTrackTitle = Just title}
       }
 
 pTrackSongwriter :: Parser ()
@@ -469,7 +470,7 @@ pTrackSongwriter = do
   modify $ \x ->
     x
       { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-          t {cueTrackSongwriter = Just songwriter}
+          t{cueTrackSongwriter = Just songwriter}
       }
 
 pPregap :: Parser ()
@@ -480,7 +481,7 @@ pPregap = do
   modify $ \x ->
     x
       { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-          t {cueTrackPregap = Just time}
+          t{cueTrackPregap = Just time}
       }
 
 pPostgap :: Parser ()
@@ -491,7 +492,7 @@ pPostgap = do
   modify $ \x ->
     x
       { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-          t {cueTrackPostgap = Just time}
+          t{cueTrackPostgap = Just time}
       }
 
 pIndex :: Natural -> Parser CueTime
@@ -550,9 +551,9 @@ failAtIf shouldFail command = do
     then empty
     else p
 
--- | Indicate that the inner parser belongs to declaration of a track with
--- the given index. The index of the track will be added to 'ParseError's to
--- help the user find where the error happened.
+-- | Indicate that the inner parser belongs to the declaration of a track
+-- with the given index. The index of the track will be added to
+-- 'ParseError's to help the user find where the error happened.
 inTrack :: Natural -> Parser a -> Parser a
 inTrack n = region f
   where
@@ -563,9 +564,9 @@ inTrack n = region f
     g (ErrorCustom (Eec mn x)) = ErrorCustom (Eec (mn <|> Just n) x)
     g e = e
 
--- | A labelled literal (a helper for common case).
+-- | A labelled literal (a helper for the common case).
 labelledLit ::
-  -- | Should we instantly fail when command is parsed?
+  -- | Should we instantly fail when the command is parsed?
   Bool ->
   -- | How to judge the result
   (ByteString -> Either CueParserFailure a) ->
@@ -615,9 +616,9 @@ sc = L.space (void $ takeWhile1P Nothing f) empty empty
   where
     f x = x == 32 || x == 9
 
--- | Determine by 'CueTrack' if we have already parsed FLAGS command.
+-- | Determine by 'CueTrack' if we have already parsed the FLAGS command.
 seenFlags :: CueTrack -> Bool
-seenFlags CueTrack {..} =
+seenFlags CueTrack{..} =
   or
     [ cueTrackDigitalCopyPermitted,
       cueTrackFourChannelAudio,
@@ -625,7 +626,7 @@ seenFlags CueTrack {..} =
       cueTrackSerialCopyManagement
     ]
 
--- | Apply given function to the first element of the list.
+-- | Apply the given function to the first element of the list.
 changingFirstOf :: [a] -> (a -> a) -> [a]
 changingFirstOf [] _ = []
 changingFirstOf (x : xs) f = f x : xs

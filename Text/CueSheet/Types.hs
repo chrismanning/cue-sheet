@@ -90,9 +90,9 @@ instance Arbitrary CueSheet where
 -- | A file to be written. Single file can be divided into one or more
 -- tracks (see 'CueTrack').
 data CueFile = CueFile
-  { -- | Name of file.
+  { -- | Name of the file.
     cueFileName :: !FilePath,
-    -- | Type of file.
+    -- | Type of the file.
     cueFileType :: !CueFileType,
     -- | Collection of tracks in the file.
     cueFileTracks :: !(NonEmpty CueTrack)
@@ -106,12 +106,12 @@ instance Arbitrary CueFile where
       <*> arbitrary
       <*> scaleDown (NE.fromList . getNonEmpty <$> arbitrary)
 
--- | Enumeration of audio or file's data types.
+-- | Enumeration of audio and data file types.
 data CueFileType
   = -- | Intel binary file (least significant byte first). Use for data
     -- files.
     Binary
-  | -- | Motorola binary file (most significant file first). Use for data
+  | -- | Motorola binary file (most significant byte first). Use for data
     -- files.
     Motorola
   | -- | Audio AIFF file (44.1 kHz, 16 bit stereo).
@@ -136,7 +136,7 @@ data CueTrack = CueTrack
     -- | Flag: serial copy management system (not supported by all
     -- recorders).
     cueTrackSerialCopyManagement :: !Bool,
-    -- | Type datatype.
+    -- | The track's type.
     cueTrackType :: !CueTrackType,
     -- | The track's International Standard Recording Code (ISRC).
     cueTrackIsrc :: !(Maybe Isrc),
@@ -208,10 +208,10 @@ instance Arbitrary CueTime where
   arbitrary = CueTime . fromInteger . getNonNegative <$> arbitrary
 
 -- | Construct 'CueTime' from minutes, seconds, and frames. There are 75
--- frames per second. If number of seconds or frames is invalid,
+-- frames per second. If the number of seconds or frames is invalid,
 -- 'InvalidSeconds' or 'InvalidFrames' will be thrown.
 fromMmSsFf ::
-  (MonadThrow m) =>
+  MonadThrow m =>
   -- | Number of minutes, no limit here
   Natural ->
   -- | Number of seconds, 0–59 inclusive
@@ -235,7 +235,7 @@ toMmSsFf (CueTime ff') = (mm, ss, ff)
     (ss', ff) = ff' `quotRem` 75
     (mm, ss) = ss' `quotRem` 60
 
--- | Render representation of 'CueTime' in @mm:ss:ff@ format.
+-- | Render a representation of 'CueTime' in the @mm:ss:ff@ format.
 showMmSsFf :: CueTime -> Text
 showMmSsFf x = T.pack (printf "%02d:%02d:%02d" mm ss ff)
   where
@@ -254,7 +254,7 @@ instance Arbitrary Mcn where
 
 -- | Make a 'Mcn'. If the provided 'Text' value is not a valid MCN, throw
 -- the 'InvalidMcnException'.
-mkMcn :: (MonadThrow m) => Text -> m Mcn
+mkMcn :: MonadThrow m => Text -> m Mcn
 mkMcn x =
   if isValidMcn x
     then return (Mcn x)
@@ -279,7 +279,7 @@ instance Arbitrary CueText where
 
 -- | Make a 'CueText'. If the provided 'Text' value is not a valid CUE text,
 -- throw the 'InvalidCueText' exception.
-mkCueText :: (MonadThrow m) => Text -> m CueText
+mkCueText :: MonadThrow m => Text -> m CueText
 mkCueText x =
   if isValidCueText x
     then return (CueText x)
@@ -306,7 +306,7 @@ instance Arbitrary Isrc where
 
 -- | Make an 'Isrc', if the provided 'Text' value is not a valid ISRC, throw
 -- the 'InvalidIsrc' exception.
-mkIsrc :: (MonadThrow m) => Text -> m Isrc
+mkIsrc :: MonadThrow m => Text -> m Isrc
 mkIsrc x =
   if T.length x == 12
     && T.all isAlphaNum (T.take 5 x)
@@ -350,7 +350,7 @@ isValidCueText x = l >= 1 && l <= 80 && T.all f x
     l = T.length x
     f c = c /= '\"' && c /= '\n'
 
--- | A variant of 'Data.Char.IsAlphaNum' that only permits ASCII letter
+-- | A variant of 'Data.Char.isAlphaNum' that only permits ASCII letter
 -- chars.
 isAlphaNum :: Char -> Bool
 isAlphaNum a = isAscii a && (isDigit a || isLetter a)
