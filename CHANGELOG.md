@@ -1,3 +1,8 @@
+## Unreleased
+
+* Read unquoted multi-word `REM` values and quote whitespace when rendering
+  metadata so that values survive a round trip.
+
 ## Cue sheet 2.0.2
 
 * Builds with `mtl-2.3`.

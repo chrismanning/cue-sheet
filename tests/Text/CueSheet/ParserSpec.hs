@@ -5,6 +5,7 @@ module Text.CueSheet.ParserSpec (spec) where
 import Control.Monad.Catch
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as B
+import Data.Either (isLeft)
 import Data.List.NonEmpty qualified as NE
 import Test.Hspec
 import Test.Hspec.Megaparsec
@@ -28,6 +29,26 @@ spec =
       bs <- B.readFile "cue-sheet-samples/parser-comments.cue"
       sheet <- testSheet
       parseCueSheet "" bs `shouldParse` sheet
+    it "keeps unquoted REM values up to the end of the line" $ do
+      let bs =
+            "REM DATE 1970 / 2009  \r\n\
+            \REM COMMENT ExactAudioCopy v1.1\t\r\n\
+            \FILE album.wav WAVE\r\n\
+            \  TRACK 01 AUDIO\r\n\
+            \    REM COMMENT \" second  comment \"\r\n\
+            \    INDEX 01 00:00:00\r\n"
+      sheet <- singleTrackSheet "album.wav" Wave CueTrackAudio
+      date <- mkCueText "DATE"
+      comment <- mkCueText "COMMENT"
+      years <- mkCueText "1970 / 2009"
+      version <- mkCueText "ExactAudioCopy v1.1"
+      quoted <- mkCueText " second  comment "
+      parseCueSheet "" bs
+        `shouldParse` sheet{cueRem = [(date, years), (comment, version), (comment, quoted)]}
+    it "still rejects malformed quoted REM values" $ do
+      let rest = "\nFILE album.wav WAVE\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n"
+      parseCueSheet "" ("REM COMMENT \"unfinished" <> rest) `shouldSatisfy` isLeft
+      parseCueSheet "" ("REM COMMENT \"done\" extra" <> rest) `shouldSatisfy` isLeft
     it "at least one file should be declared" $ do
       bs <- B.readFile "cue-sheet-samples/parser-missing-file.cue"
       let es =

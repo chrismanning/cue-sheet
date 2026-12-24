@@ -259,26 +259,22 @@ pSongwriter = do
 pRem :: Parser ()
 pRem = do
   void (symbol "REM")
-  let f x' =
-        let x = T.decodeUtf8 x'
-         in case mkCueText x of
-              Nothing | T.null x -> Right Nothing
-              Nothing -> Left (CueParserInvalidCueText x)
-              Just txt -> Right $ Just txt
-  let p = withCheck f (lexeme stringLit)
-  rem' <- ((,) <$> (try $ p <* eol <* scn) <*> pure Nothing) <|>
-    ((,) <$> (p <* sc) <*> (p <* eol <* scn))
-  case rem' of
+  let check x = case mkCueText x of
+        Nothing | T.null x -> Right Nothing
+        Nothing -> Left (CueParserInvalidCueText x)
+        Just txt -> Right (Just txt)
+      unquoted =
+        T.dropWhileEnd (\c -> c == ' ' || c == '\t') . T.decodeUtf8
+          <$> takeWhileP Nothing (\c -> c /= 10 && c /= 13)
+  k <- withCheck check (T.decodeUtf8 <$> lexeme stringLit)
+  v <- withCheck check ((T.decodeUtf8 <$> lexeme quotedString) <|> unquoted)
+  void eol
+  scn
+  case (k, v) of
     (Just key, Just value) ->
       modify $ \x ->
-        x
-          { contextCueSheet =
-              (contextCueSheet x)
-                { cueRem =
-                  let old = cueRem (contextCueSheet x) in
-                  old <> [(key, value)]
-                }
-          }
+        let sheet = contextCueSheet x
+         in x{contextCueSheet = sheet{cueRem = cueRem sheet <> [(key, value)]}}
     _ -> pure ()
 
 pFile :: Parser ()
@@ -580,13 +576,15 @@ labelledLit shouldFail check command = do
 -- | String literal with support for quotation.
 stringLit :: Parser ByteString
 stringLit =
-  (quoted <?> "quoted string literal")
-    <|> (unquoted <?> "unquoted string literal")
+  quotedString <|> (unquoted <?> "unquoted string literal")
   where
-    quoted = char 34 *> takeWhileP Nothing f <* char 34
     unquoted = takeWhileP Nothing g
-    f x = x /= 10 && x /= 34
     g x = x /= 10 && x /= 9 && x /= 13 && x /= 32
+
+quotedString :: Parser ByteString
+quotedString =
+  char 34 *> takeWhileP Nothing (\c -> c /= 10 && c /= 34) <* char 34
+    <?> "quoted string literal"
 
 -- | Parse a 'Natural'.
 naturalLit :: Parser Natural

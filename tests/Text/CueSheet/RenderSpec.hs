@@ -31,6 +31,13 @@ spec =
       expected <- BL.readFile "cue-sheet-samples/rendered0.cue"
       cueSheet <- testCueSheet
       renderCueSheet False cueSheet `shouldBe` expected
+    it "quotes REM values so that significant whitespace survives rendering" $ do
+      sheet <- testCueSheet
+      key <- mkCueText "COMMENT"
+      value <- mkCueText " ExactAudioCopy v1.1 "
+      let withComment = sheet{cueRem = [(key, value)]}
+      parseCueSheet "" (BL.toStrict $ renderCueSheet False withComment)
+        `shouldBe` Right withComment
     it "produces content that can be correctly parsed back" $
       property $ \csrf cueSheet ->
         parseCueSheet "" (BL.toStrict $ renderCueSheet csrf cueSheet)

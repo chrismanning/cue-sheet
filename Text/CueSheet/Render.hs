@@ -76,9 +76,9 @@ renderCueSheet csrf CueSheet{..} =
         eol
       forM_ cueRem $ \(k, v) -> do
         tell "REM "
-        tell (BB.byteString (T.encodeUtf8 (unCueText k)))
+        tellText (unCueText k)
         tell " "
-        tell (BB.byteString (T.encodeUtf8 (unCueText v)))
+        tellText (unCueText v)
         eol
       forM_ cueFiles $ \CueFile{..} -> do
         tell "FILE "
