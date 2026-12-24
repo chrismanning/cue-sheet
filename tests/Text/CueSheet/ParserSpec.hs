@@ -70,9 +70,25 @@ spec =
         `shouldFailWith` err 109 (ueof <> etoks "REM" <> etoks "TRACK")
     it "at least one non-zero index should be declared" $ do
       bs <- B.readFile "cue-sheet-samples/parser-missing-index.cue"
-      let e = wrappedTrivial (ueof <> etoks "INDEX" <> etoks "REM")
+      let e = wrappedTrivial (ueof <> elabel "INDEX 01" <> etoks "REM")
       parseCueSheet "" bs
         `shouldFailWith` errFancy 174 (cstm (Eec (Just 1) e))
+    it "reports the sheet, location and track when a REM follows the last INDEX 00" $ do
+      let bs =
+            "FILE album.wav WAVE\n\
+            \  TRACK 08 MODEx/2xxx\n\
+            \    INDEX 00 05:08:44\n\
+            \    REM COMMENT Data\n"
+      case parseCueSheet "incomplete.cue" bs of
+        Left errBundle -> do
+          let message = errorBundlePretty errBundle
+          message `shouldContain` "incomplete.cue:5:1:"
+          message `shouldContain` "INDEX 01"
+          message `shouldContain` "track 8"
+        Right _ -> expectationFailure "Accepted a track without INDEX 01"
+    it "requires a track even when a file contains a REM" $ do
+      let bs = "FILE album.wav WAVE\n  REM COMMENT Data\n"
+      parseCueSheet "" bs `shouldSatisfy` isLeft
     it "parses a normal CUE file without issues" $ do
       bs <- B.readFile "cue-sheet-samples/parser-normal.cue"
       sheet <- normalCueSheet

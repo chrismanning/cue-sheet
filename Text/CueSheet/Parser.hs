@@ -119,11 +119,7 @@ data Context = Context
     contextTracks :: ![CueTrack],
     -- | Number of tracks we have parsed so far, to avoid traversing lists
     -- again and again.
-    contextTrackCount :: !Natural,
-    -- | Temporary storage for collection indices for current track.
-    contextIndices :: ![CueTime],
-    -- | Similarly for indices.
-    contextIndexCount :: !Natural
+    contextTrackCount :: !Natural
   }
 
 -- | Parse a CUE sheet from a strict 'ByteString'.
@@ -151,9 +147,7 @@ parseCueSheet = parse (contextCueSheet <$> execStateT pCueSheet initContext)
               },
           contextFiles = [],
           contextTracks = [],
-          contextTrackCount = 0,
-          contextIndices = [],
-          contextIndexCount = 0
+          contextTrackCount = 0
         }
 
 -- | Parse a 'CueSheet'. The result is not returned, but written in the
@@ -291,7 +285,9 @@ pFile = do
             MP3 <$ symbol "MP3"
           ]
   filetype <- pFiletype <* eol <* scn
-  void (some (pTrack <|> pRem))
+  void (many pRem)
+  pTrack
+  void (many (pTrack <|> pRem))
   tracks <- gets contextTracks
   let newFile =
         CueFile
@@ -343,29 +339,15 @@ pTrack = do
   inTrack n $ do
     void (many pTrackHeaderItem)
     index0 <- (optional . try . pIndex) 0
+    indices <- case index0 of
+      Nothing -> pIndices 1
+      Just _ -> do
+        void (many pRem)
+        pIndices 1 <?> "INDEX 01"
     modify $ \x ->
       x
         { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-            t{cueTrackPregapIndex = index0}
-        }
-    modify $ \x ->
-      x
-        { contextIndices = [],
-          contextIndexCount = 0
-        }
-    let grabIndex = do
-          next <- (+ 1) <$> gets contextIndexCount
-          nextIndex <- pIndex next
-          modify $ \x ->
-            x
-              { contextIndices = nextIndex : contextIndices x,
-                contextIndexCount = next
-              }
-    void (some (grabIndex <|> pRem))
-    modify $ \x ->
-      x
-        { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-            t{cueTrackIndices = (NE.fromList . reverse . contextIndices) x}
+            t{cueTrackPregapIndex = index0, cueTrackIndices = indices}
         }
     void (optional pPostgap)
 
@@ -490,6 +472,14 @@ pPostgap = do
       { contextTracks = changingFirstOf (contextTracks x) $ \t ->
           t{cueTrackPostgap = Just time}
       }
+
+-- | Remarks may separate indices but cannot stand in for one.
+pIndices :: Natural -> Parser (NonEmpty CueTime)
+pIndices n = do
+  index <- pIndex n
+  void (many pRem)
+  rest <- optional (pIndices (n + 1))
+  pure (index :| maybe [] NE.toList rest)
 
 pIndex :: Natural -> Parser CueTime
 pIndex n = do
