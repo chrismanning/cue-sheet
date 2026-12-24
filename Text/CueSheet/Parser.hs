@@ -23,7 +23,7 @@ module Text.CueSheet.Parser
   )
 where
 
-import Control.Monad (void)
+import Control.Monad (join, void)
 import Control.Monad.State.Strict (StateT, execStateT, gets, modify)
 import Data.ByteString (ByteString)
 import Data.Data (Data)
@@ -111,12 +111,8 @@ data Context = Context
   { -- | Current state of CUE sheet we parse. When a part\/parameter of CUE
     -- sheet is parsed, this thing is updated.
     contextCueSheet :: !CueSheet,
-    -- | Temporary storage for parsed files (we can't store it in the
-    -- 'CueSheet' because it does not allow empty list of files).
-    contextFiles :: ![CueFile],
-    -- | Similar to 'contextFiles', collection of tracks but for current
-    -- file.
-    contextTracks :: ![CueTrack],
+    -- | Track being parsed. Its file is known once we reach INDEX 01.
+    contextTrack :: !CueTrack,
     -- | Number of tracks we have parsed so far, to avoid traversing lists
     -- again and again.
     contextTrackCount :: !Natural
@@ -145,8 +141,7 @@ parseCueSheet = parse (contextCueSheet <$> execStateT pCueSheet initContext)
                 cueFiles = dummyFile :| [],
                 cueRem = []
               },
-          contextFiles = [],
-          contextTracks = [],
+          contextTrack = dummyTrack,
           contextTrackCount = 0
         }
 
@@ -156,15 +151,9 @@ pCueSheet :: Parser ()
 pCueSheet = do
   scn
   void (many pHeaderItem)
-  void (some pFile)
-  -- NOTE Lens would help here, but let's keep this vanilla.
+  files <- join <$> NE.some1 pFiles
   modify $ \x ->
-    x
-      { contextCueSheet =
-          (contextCueSheet x)
-            { cueFiles = (NE.fromList . reverse . contextFiles) x
-            }
-      }
+    x{contextCueSheet = (contextCueSheet x){cueFiles = files}}
   eof
 
 pHeaderItem :: Parser ()
@@ -271,8 +260,25 @@ pRem = do
          in x{contextCueSheet = sheet{cueRem = cueRem sheet <> [(key, value)]}}
     _ -> pure ()
 
-pFile :: Parser ()
-pFile = do
+-- | A FILE command starts a group of tracks. A further FILE between
+-- INDEX 00 and INDEX 01 moves the current track to the new file.
+pFiles :: Parser (NonEmpty CueFile)
+pFiles = do
+  file <- pFileHeader
+  (_, first) <- pTrack False
+  rest <- many (pTrack True)
+  pure (collect file (first :| []) rest)
+  where
+    collect file tracks [] = file (NE.reverse tracks) :| []
+    collect file tracks ((Nothing, track) : rest) =
+      collect file (track NE.<| tracks) rest
+    collect file tracks ((Just next, track) : rest) =
+      file (NE.reverse tracks) NE.<| collect next (track :| []) rest
+
+type FileHeader = NonEmpty CueTrack -> CueFile
+
+pFileHeader :: Parser FileHeader
+pFileHeader = do
   void (symbol "FILE")
   filename <- T.decodeUtf8 <$> lexeme stringLit
   let pFiletype =
@@ -286,23 +292,11 @@ pFile = do
           ]
   filetype <- pFiletype <* eol <* scn
   void (many pRem)
-  pTrack
-  void (many (pTrack <|> pRem))
-  tracks <- gets contextTracks
-  let newFile =
-        CueFile
-          { cueFileName = T.unpack filename,
-            cueFileType = filetype,
-            cueFileTracks = NE.fromList (reverse tracks)
-          }
-  modify $ \x ->
-    x
-      { contextFiles = newFile : contextFiles x,
-        contextTracks = []
-      }
+  pure (CueFile (T.unpack filename) filetype)
 
-pTrack :: Parser ()
-pTrack = do
+-- | Only allow a split once the current file has at least one track.
+pTrack :: Bool -> Parser (Maybe FileHeader, CueTrack)
+pTrack allowSplit = do
   void (symbol "TRACK")
   trackOffset <- gets (cueFirstTrackNumber . contextCueSheet)
   trackCount <- gets contextTrackCount
@@ -328,7 +322,7 @@ pTrack = do
   let newTrack = dummyTrack{cueTrackType = trackType}
   modify $ \x ->
     x
-      { contextTracks = newTrack : contextTracks x,
+      { contextTrack = newTrack,
         contextTrackCount = trackCount + 1,
         contextCueSheet =
           let old = contextCueSheet x
@@ -339,17 +333,17 @@ pTrack = do
   inTrack n $ do
     void (many pTrackHeaderItem)
     index0 <- (optional . try . pIndex) 0
-    indices <- case index0 of
-      Nothing -> pIndices 1
-      Just _ -> do
+    (nextFile, pregap, indices) <- case index0 of
+      Nothing -> (Nothing, Nothing,) <$> pIndices 1
+      Just time -> do
         void (many pRem)
-        pIndices 1 <?> "INDEX 01"
-    modify $ \x ->
-      x
-        { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-            t{cueTrackPregapIndex = index0, cueTrackIndices = indices}
-        }
+        next <- if allowSplit then optional (hidden pFileHeader) else pure Nothing
+        let location = if isJust next then PregapInPreviousFile else PregapInTrackFile
+        (next, Just (location time),) <$> (pIndices 1 <?> "INDEX 01")
+    modifyTrack $ \t -> t{cueTrackPregapIndex = pregap, cueTrackIndices = indices}
     void (optional pPostgap)
+    void (many pRem)
+    (nextFile,) <$> gets contextTrack
 
 pTrackHeaderItem :: Parser ()
 pTrackHeaderItem =
@@ -365,7 +359,7 @@ pTrackHeaderItem =
 
 pFlags :: Parser ()
 pFlags = do
-  already <- gets (seenFlags . head . contextTracks)
+  already <- gets (seenFlags . contextTrack)
   failAtIf already "FLAGS"
   void (some pFlag) <* eol <* scn
 
@@ -381,97 +375,69 @@ pFlag = do
         PRE <$ symbol "PRE",
         SCMS <$ symbol "SCMS"
       ]
-  modify $ \x ->
-    x
-      { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-          case flag of
-            DCP -> t{cueTrackDigitalCopyPermitted = True}
-            FourCH -> t{cueTrackFourChannelAudio = True}
-            PRE -> t{cueTrackPreemphasisEnabled = True}
-            SCMS -> t{cueTrackSerialCopyManagement = True}
-      }
+  modifyTrack $ \t -> case flag of
+    DCP -> t{cueTrackDigitalCopyPermitted = True}
+    FourCH -> t{cueTrackFourChannelAudio = True}
+    PRE -> t{cueTrackPreemphasisEnabled = True}
+    SCMS -> t{cueTrackSerialCopyManagement = True}
 
 pIsrc :: Parser ()
 pIsrc = do
-  already <- gets (isJust . cueTrackIsrc . head . contextTracks)
+  already <- gets (isJust . cueTrackIsrc . contextTrack)
   let f x' =
         let x = T.decodeUtf8 x'
          in case mkIsrc x of
               Nothing -> Left (CueParserInvalidTrackIsrc x)
               Just isrc -> Right isrc
   isrc <- labelledLit already f "ISRC"
-  modify $ \x ->
-    x
-      { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-          t{cueTrackIsrc = Just isrc}
-      }
+  modifyTrack $ \t -> t{cueTrackIsrc = Just isrc}
 
 pTrackPerformer :: Parser ()
 pTrackPerformer = do
-  already <- gets (isJust . cueTrackPerformer . head . contextTracks)
+  already <- gets (isJust . cueTrackPerformer . contextTrack)
   let f x' =
         let x = T.decodeUtf8 x'
          in case mkCueText x of
               Nothing -> Left (CueParserInvalidCueText x)
               Just txt -> Right txt
   performer <- labelledLit already f "PERFORMER"
-  modify $ \x ->
-    x
-      { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-          t{cueTrackPerformer = Just performer}
-      }
+  modifyTrack $ \t -> t{cueTrackPerformer = Just performer}
 
 pTrackTitle :: Parser ()
 pTrackTitle = do
-  already <- gets (isJust . cueTrackTitle . head . contextTracks)
+  already <- gets (isJust . cueTrackTitle . contextTrack)
   let f x' =
         let x = T.decodeUtf8 x'
          in case mkCueText x of
               Nothing -> Left (CueParserInvalidCueText x)
               Just txt -> Right txt
   title <- labelledLit already f "TITLE"
-  modify $ \x ->
-    x
-      { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-          t{cueTrackTitle = Just title}
-      }
+  modifyTrack $ \t -> t{cueTrackTitle = Just title}
 
 pTrackSongwriter :: Parser ()
 pTrackSongwriter = do
-  already <- gets (isJust . cueTrackSongwriter . head . contextTracks)
+  already <- gets (isJust . cueTrackSongwriter . contextTrack)
   let f x' =
         let x = T.decodeUtf8 x'
          in case mkCueText x of
               Nothing -> Left (CueParserInvalidCueText x)
               Just txt -> Right txt
   songwriter <- labelledLit already f "SONGWRITER"
-  modify $ \x ->
-    x
-      { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-          t{cueTrackSongwriter = Just songwriter}
-      }
+  modifyTrack $ \t -> t{cueTrackSongwriter = Just songwriter}
 
 pPregap :: Parser ()
 pPregap = do
-  already <- gets (isJust . cueTrackPregap . head . contextTracks)
+  already <- gets (isJust . cueTrackPregap . contextTrack)
   failAtIf already "PREGAP"
   time <- lexeme cueTime <* eol <* scn
-  modify $ \x ->
-    x
-      { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-          t{cueTrackPregap = Just time}
-      }
+  modifyTrack $ \t -> t{cueTrackPregap = Just time}
 
 pPostgap :: Parser ()
 pPostgap = do
-  already <- gets (isJust . cueTrackPostgap . head . contextTracks)
+  already <- gets (isJust . cueTrackPostgap . contextTrack)
   failAtIf already "POSTGAP"
   time <- lexeme cueTime <* eol <* scn
-  modify $ \x ->
-    x
-      { contextTracks = changingFirstOf (contextTracks x) $ \t ->
-          t{cueTrackPostgap = Just time}
-      }
+  modifyTrack $ \t -> t{cueTrackPostgap = Just time}
 
 -- | Remarks may separate indices but cannot stand in for one.
 pIndices :: Natural -> Parser (NonEmpty CueTime)
@@ -614,10 +580,8 @@ seenFlags CueTrack{..} =
       cueTrackSerialCopyManagement
     ]
 
--- | Apply the given function to the first element of the list.
-changingFirstOf :: [a] -> (a -> a) -> [a]
-changingFirstOf [] _ = []
-changingFirstOf (x : xs) f = f x : xs
+modifyTrack :: (CueTrack -> CueTrack) -> Parser ()
+modifyTrack f = modify $ \x -> x{contextTrack = f (contextTrack x)}
 
 ----------------------------------------------------------------------------
 -- Dummies

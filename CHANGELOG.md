@@ -6,6 +6,11 @@
 * Report a missing `INDEX 01` after a pregap. Remarks can no longer satisfy
   the requirement for a track or index.
 
+* Parse and render a `FILE` command between `INDEX 00` and `INDEX 01`. Tracks
+  belong to the file containing `INDEX 01`. The `cueTrackPregapIndex` field
+  now has type `Maybe CuePregapIndex` so callers can distinguish offsets in
+  the track file from those in the preceding file.
+
 ## Cue sheet 2.0.2
 
 * Builds with `mtl-2.3`.

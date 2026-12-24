@@ -17,6 +17,7 @@ module Text.CueSheet
     CueFile (..),
     CueFileType (..),
     CueTrack (..),
+    CuePregapIndex (..),
     CueTrackType (..),
     CueTime (..),
     fromMmSsFf,

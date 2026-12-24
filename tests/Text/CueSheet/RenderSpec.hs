@@ -38,6 +38,14 @@ spec =
       let withComment = sheet{cueRem = [(key, value)]}
       parseCueSheet "" (BL.toStrict $ renderCueSheet False withComment)
         `shouldBe` Right withComment
+    it "preserves FILE boundaries inside and between tracks" $ do
+      bs <- BL.readFile "cue-sheet-samples/split-pregap.cue"
+      case parseCueSheet "split-pregap.cue" (BL.toStrict bs) of
+        Left errBundle -> expectationFailure (show errBundle)
+        Right sheet -> do
+          renderCueSheet False sheet `shouldBe` bs
+          parseCueSheet "" (BL.toStrict $ renderCueSheet True sheet)
+            `shouldBe` Right sheet
     it "produces content that can be correctly parsed back" $
       property $ \csrf cueSheet ->
         parseCueSheet "" (BL.toStrict $ renderCueSheet csrf cueSheet)

@@ -16,6 +16,7 @@ module Text.CueSheet.Types
     CueFile (..),
     CueFileType (..),
     CueTrack (..),
+    CuePregapIndex (..),
     CueTrackType (..),
     CueTime (..),
     fromMmSsFf,
@@ -76,8 +77,16 @@ instance Arbitrary CueSheet where
       <*> arbitrary
       <*> arbitrary
       <*> (fromInteger . getPositive <$> arbitrary)
-      <*> scaleDown (NE.fromList . getNonEmpty <$> arbitrary)
+      <*> scaleDown files
       <*> arbitrary
+    where
+      files = do
+        first :| rest <- NE.fromList . getNonEmpty <$> arbitrary
+        (first :|) <$> traverse withPregap rest
+      withPregap file = do
+        let track :| tracks = cueFileTracks file
+        index <- oneof [pure (cueTrackPregapIndex track), Just . PregapInPreviousFile <$> arbitrary]
+        pure file{cueFileTracks = track{cueTrackPregapIndex = index} :| tracks}
 
 -- | A file to be written. Single file can be divided into one or more
 -- tracks (see 'CueTrack').
@@ -86,7 +95,7 @@ data CueFile = CueFile
     cueFileName :: !FilePath,
     -- | Type of the file.
     cueFileType :: !CueFileType,
-    -- | Collection of tracks in the file.
+    -- | Tracks whose INDEX 01 is in this file, in disc order.
     cueFileTracks :: !(NonEmpty CueTrack)
   }
   deriving (Show, Eq, Ord, Generic)
@@ -140,8 +149,8 @@ data CueTrack = CueTrack
     cueTrackSongwriter :: !(Maybe CueText),
     -- | Track's pregap.
     cueTrackPregap :: !(Maybe CueTime),
-    -- | Starting time of track pregap, a.k.a. INDEX 0.
-    cueTrackPregapIndex :: !(Maybe CueTime),
+    -- | File and offset of the recorded pregap (INDEX 00).
+    cueTrackPregapIndex :: !(Maybe CuePregapIndex),
     -- | Collection of indices for the track starting with index 1. The
     -- index specifies the starting time of the track data. Index 1 is the
     -- only index that's stored in the disc's table of contents.
@@ -164,9 +173,18 @@ instance Arbitrary CueTrack where
       <*> arbitrary
       <*> arbitrary
       <*> arbitrary
-      <*> arbitrary
+      <*> (fmap PregapInTrackFile <$> arbitrary)
       <*> scaleDown (NE.fromList . getNonEmpty <$> arbitrary)
       <*> arbitrary
+
+-- | An INDEX 00 offset is relative to the file active at that index.
+data CuePregapIndex
+  = -- | INDEX 00 and INDEX 01 are in the same file.
+    PregapInTrackFile CueTime
+  | -- | The first track of a subsequent file has its INDEX 00 in the
+    -- preceding file. The FILE command falls between INDEX 00 and INDEX 01.
+    PregapInPreviousFile CueTime
+  deriving (Show, Eq, Ord, Generic)
 
 -- | Track datatype.
 data CueTrackType

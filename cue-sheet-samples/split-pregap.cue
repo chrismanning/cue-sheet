@@ -1,0 +1,20 @@
+FILE "Disc one.wav" WAVE
+  TRACK 03 AUDIO
+    INDEX 01 00:00:00
+  TRACK 04 AUDIO
+    TITLE "Second song"
+    PERFORMER "Example artist"
+    INDEX 00 03:45:16
+FILE "Disc two.mp3" MP3
+    INDEX 01 00:00:00
+    INDEX 02 00:00:15
+  TRACK 05 AUDIO
+    INDEX 00 01:02:03
+    INDEX 01 01:04:00
+  TRACK 06 AUDIO
+    INDEX 00 02:00:00
+FILE third.wav WAVE
+    INDEX 01 00:00:05
+FILE fourth.wav WAVE
+  TRACK 07 AUDIO
+    INDEX 01 00:00:00

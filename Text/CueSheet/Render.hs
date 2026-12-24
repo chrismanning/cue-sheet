@@ -81,11 +81,19 @@ renderCueSheet csrf CueSheet{..} =
         tellText (unCueText v)
         eol
       forM_ cueFiles $ \CueFile{..} -> do
-        tell "FILE "
-        tellText (T.pack cueFileName)
-        tell " "
-        tellText (renderFileType cueFileType)
-        eol
+        let fileHeader = do
+              tell "FILE "
+              tellText (T.pack cueFileName)
+              tell " "
+              tellText (renderFileType cueFileType)
+              eol
+            index0 time = do
+              tell "    INDEX 00 "
+              tellText (showMmSsFf time)
+              eol
+        case cueTrackPregapIndex (NE.head cueFileTracks) of
+          Just (PregapInPreviousFile _) -> pure ()
+          _ -> fileHeader
         forM_ cueFileTracks $ \CueTrack{..} -> do
           currentTrack <- get
           modify succ
@@ -125,10 +133,10 @@ renderCueSheet csrf CueSheet{..} =
             tell "    PREGAP "
             tellText (showMmSsFf x)
             eol
-          forM_ cueTrackPregapIndex $ \x -> do
-            tell "    INDEX 00 "
-            tellText (showMmSsFf x)
-            eol
+          case cueTrackPregapIndex of
+            Nothing -> pure ()
+            Just (PregapInTrackFile time) -> index0 time
+            Just (PregapInPreviousFile time) -> index0 time >> fileHeader
           forM_ (NE.zip (NE.fromList [1 ..]) cueTrackIndices)
             $ \(n, index) -> do
               tell "    INDEX "

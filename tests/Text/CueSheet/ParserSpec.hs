@@ -89,6 +89,67 @@ spec =
     it "requires a track even when a file contains a REM" $ do
       let bs = "FILE album.wav WAVE\n  REM COMMENT Data\n"
       parseCueSheet "" bs `shouldSatisfy` isLeft
+    it "groups tracks by INDEX 01 and preserves the file of each INDEX 00" $ do
+      bs <- B.readFile "cue-sheet-samples/split-pregap.cue"
+      sheet <- singleTrackSheet "Disc one.wav" Wave CueTrackAudio
+      title <- mkCueText "Second song"
+      performer <- mkCueText "Example artist"
+      endOfFirst <- fromMmSsFf 3 45 16
+      insideSecond <- fromMmSsFf 1 2 3
+      endOfSecond <- fromMmSsFf 2 0 0
+      let first = NE.head (cueFiles sheet)
+          track = NE.head (cueFileTracks first)
+          fourth =
+            track
+              { cueTrackTitle = Just title,
+                cueTrackPerformer = Just performer,
+                cueTrackPregapIndex = Just (PregapInPreviousFile endOfFirst),
+                cueTrackIndices = NE.fromList [CueTime 0, CueTime 15]
+              }
+          fifth =
+            track
+              { cueTrackPregapIndex = Just (PregapInTrackFile insideSecond),
+                cueTrackIndices = NE.singleton (CueTime 4800)
+              }
+          sixth =
+            track
+              { cueTrackPregapIndex = Just (PregapInPreviousFile endOfSecond),
+                cueTrackIndices = NE.singleton (CueTime 5)
+              }
+          files =
+            NE.fromList
+              [ first,
+                CueFile "Disc two.mp3" MP3 (NE.fromList [fourth, fifth]),
+                CueFile "third.wav" Wave (NE.singleton sixth),
+                CueFile "fourth.wav" Wave (NE.singleton track)
+              ]
+      parseCueSheet "" bs `shouldParse` sheet{cueFirstTrackNumber = 3, cueFiles = files}
+    it "requires INDEX 01 in the new file after a split pregap" $ do
+      let bs =
+            "FILE one.wav WAVE\n\
+            \  TRACK 01 AUDIO\n\
+            \    INDEX 01 00:00:00\n\
+            \  TRACK 02 AUDIO\n\
+            \    INDEX 00 03:45:16\n\
+            \FILE two.wav WAVE\n"
+      case parseCueSheet "split.cue" bs of
+        Left errBundle -> do
+          let message = errorBundlePretty errBundle
+          message `shouldContain` "split.cue:7:1:"
+          message `shouldContain` "INDEX 01"
+          message `shouldContain` "track 2"
+        Right _ -> expectationFailure "Accepted a split track without INDEX 01"
+      parseCueSheet "" (bs <> "    INDEX 02 00:00:00\n")
+        `shouldSatisfy` isLeft
+    it "rejects a file change before a track has any index" $ do
+      let bs =
+            "FILE one.wav WAVE\n\
+            \  TRACK 01 AUDIO\n\
+            \    INDEX 01 00:00:00\n\
+            \  TRACK 02 AUDIO\n\
+            \FILE two.wav WAVE\n\
+            \    INDEX 01 00:00:00\n"
+      parseCueSheet "" bs `shouldSatisfy` isLeft
     it "parses a normal CUE file without issues" $ do
       bs <- B.readFile "cue-sheet-samples/parser-normal.cue"
       sheet <- normalCueSheet
